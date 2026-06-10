@@ -17,14 +17,12 @@ public class ItemContainers
     private readonly IPacketSender packetSender;
     private readonly EntityMetadataManager entityMetadataManager;
     private readonly Items items;
-    private readonly Entities entities;
 
-    public ItemContainers(IPacketSender packetSender, EntityMetadataManager entityMetadataManager, Items items, Entities entities)
+    public ItemContainers(IPacketSender packetSender, EntityMetadataManager entityMetadataManager, Items items)
     {
         this.packetSender = packetSender;
         this.entityMetadataManager = entityMetadataManager;
         this.items = items;
-        this.entities = entities;
     }
 
     public void BroadcastItemAdd(Pickupable pickupable, Transform containerTransform, ItemsContainer container)
@@ -48,7 +46,7 @@ public class ItemContainers
             return;
         }
 
-        if (!pickupable.TryGetIdOrWarn(out NitroxId itemId))
+        if (!pickupable.TryGetIdOrWarn(out NitroxId _))
         {
             return;
         }
@@ -59,17 +57,13 @@ public class ItemContainers
             return;
         }
 
-        if (!entities.IsKnownEntity(itemId))
-        {
-            // If the entity existed but was deleted (for example by module remove), fall back to respawning
-            items.MovedIntoInventory(pickupable.gameObject, ownerId);
-            return;
-        }
-
-        if (packetSender.Send(new EntityReparented(itemId, ownerId)))
-        {
-            Log.Debug($"Sent: Added item ({itemId}) of type {pickupable.GetTechType()} to container {containerTransform.gameObject.GetFullHierarchyPath()}");
-        }
+        // Like for planters above, always recreate the entity instead of sending EntityReparented.
+        // The thin packet is dropped whenever the moved entity is unknown to the server (never
+        // persisted -> lost on rejoin) or to a receiving client (typically an item coming out of
+        // another player's inventory -> never appears). Recreating is idempotent on NitroxId at
+        // every hop: the server reparents via EntityRegistry.AddOrUpdate and receivers destroy any
+        // stale copy before respawning (SpawnEntities.ForceRespawn).
+        items.MovedIntoInventory(pickupable.gameObject, ownerId);
     }
 
     public void AddItem(GameObject item, NitroxId containerId)
